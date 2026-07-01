@@ -16,9 +16,8 @@ from uuid import UUID
 
 from ...domain.entities.assessment import SeverityLevel, Finding, Assessment
 from ...domain.services.risk_analyzer import RiskAnalyzer
-from ...domain.value_objects.trend.metrics import TrendDirection
 
-from .risk_profile_entity import (
+from .entities import (
     RiskProfile,
     RiskProfileCollection,
     RiskDimensions,

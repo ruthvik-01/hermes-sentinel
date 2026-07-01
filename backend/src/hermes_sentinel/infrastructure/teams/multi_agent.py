@@ -26,7 +26,7 @@ import asyncio
 
 from ...domain.entities.assessment import Assessment, AssessmentStatus
 from ...domain.entities.assessment import SeverityLevel
-from ...evidence.evidence_vault import EvidenceItem, EvidenceVault
+from ..evidence.evidence_vault import EvidenceItem, EvidenceVault
 
 
 class TeamType(str, Enum):

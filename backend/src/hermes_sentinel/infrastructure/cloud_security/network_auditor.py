@@ -19,7 +19,7 @@ from hermes_sentinel.domain.value_objects.cloud_security.security_finding import
     NetworkExposureFinding
 )
 from hermes_sentinel.domain.value_objects.cloud_security.network_rule import (
-    NetworkRule, RuleDirection, RuleProtocol, PortRange
+    SecurityGroupRule, NetworkRuleDirection, NetworkRuleProtocol, PortRange
 )
 
 

@@ -424,14 +424,14 @@ class ComplianceEngine:
     
     def get_remediation_priority(
         self,
-        findings: List[Finding],
+        finding_list: List[Finding],
         standard: StandardType
     ) -> List[Dict[str, Any]]:
         """
         Get prioritized remediation actions.
         
         Args:
-            findings: List of findings
+            finding_list: List of findings
             standard: Standard to prioritize against
             
         Returns:
@@ -440,15 +440,15 @@ class ComplianceEngine:
         # Group findings by control
         control_findings: Dict[str, List[Finding]] = {}
         
-        for finding in findings:
-            mappings = self.map_finding_to_standards([finding])
-            if finding.id in mappings:
-                for mapping in mappings[finding.id]:
-                    if mapping.standard == standard:
-                        control_id = mapping.control_id
-                        if control_id not in control_findings:
-                            control_findings[control_id] = []
-                        control_findings[control_id].append(finding)
+        # Map each finding individually
+        for finding in finding_list:
+            mappings = self.map_finding_to_standards(finding)
+            for mapping in mappings:
+                if mapping.standard == standard:
+                    control_id = mapping.control_id
+                    if control_id not in control_findings:
+                        control_findings[control_id] = []
+                    control_findings[control_id].append(finding)
         
         # Calculate priority for each control
         priorities = []
@@ -597,7 +597,7 @@ class ComplianceEngine:
         
         gap_severity = self.SEVERITY_TO_GAP_SEVERITY.get(finding.severity, GapSeverity.MEDIUM)
         
-        return GapFinding(
+        gap = GapFinding(
             id=uuid4(),
             control_id=mapping.control_id,
             title=f"Non-compliance: {control_name}",
@@ -605,9 +605,13 @@ class ComplianceEngine:
             severity=gap_severity,
             security_finding_id=finding.id,
             security_finding_title=finding.title,
-            breach_impact=finding.business_impact or "Unknown",
-            framework_id=uuid4(),  # Would be the actual framework ID in context
+            cwe_id=finding.cwe_id,
+            owasp_category=finding.owasp_category,
         )
+        
+        # Calculate the gap score
+        gap.calculate_gap_score()
+        return gap
 
 
 # Global instance

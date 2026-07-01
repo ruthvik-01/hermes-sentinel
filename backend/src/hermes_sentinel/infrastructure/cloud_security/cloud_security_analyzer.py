@@ -494,6 +494,7 @@ class CloudSecurityAnalyzer:
         # This would integrate with AWS APIs to fetch IAM data
         # Placeholder findings based on common checks
         findings.append(IAMMisconfigurationFinding(
+            finding_type="iam_misconfiguration",
             title="AWS IAM Root Account Assessment",
             description="Root account security settings analyzed.",
             severity=SecurityFindingSeverity.INFO,
