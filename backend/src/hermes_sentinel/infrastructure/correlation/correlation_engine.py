@@ -20,7 +20,7 @@ from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 from uuid import UUID, uuid4
 
-from ...domain.value_objects.assessment import SeverityLevel
+from ...domain.entities.assessment import SeverityLevel
 
 
 class CorrelationType(str, Enum):

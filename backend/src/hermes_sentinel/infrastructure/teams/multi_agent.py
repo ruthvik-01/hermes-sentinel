@@ -25,7 +25,7 @@ from uuid import UUID, uuid4
 import asyncio
 
 from ...domain.entities.assessment import Assessment, AssessmentStatus
-from ...domain.value_objects.assessment import SeverityLevel
+from ...domain.entities.assessment import SeverityLevel
 from ...evidence.evidence_vault import EvidenceItem, EvidenceVault
 
 
