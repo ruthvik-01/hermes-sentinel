@@ -1,0 +1,32 @@
+[Unit]
+Description=Hermes Sentinel Celery Worker
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=simple
+User=hermes
+Group=hermes
+
+WorkingDirectory=/opt/hermes-sentinel/backend
+
+Environment="PATH=/opt/hermes-sentinel/.venv/bin"
+Environment="PYTHONPATH=/opt/hermes-sentinel/backend/src"
+Environment="DATABASE_URL=postgresql+asyncpg://hermes:hermes@localhost/hermes"
+Environment="REDIS_URL=redis://localhost:6379/0"
+Environment="CELERY_BROKER_URL=redis://localhost:6379/1"
+Environment="CELERY_RESULT_BACKEND=redis://localhost:6379/2"
+
+ExecStart=/opt/hermes-sentinel/.venv/bin/celery -A hermes_sentinel.celery_app worker --loglevel=info --concurrency=4 --queues=default,scan,analysis
+ExecReload=/bin/kill -s HUP $MAINPID
+
+Restart=on-failure
+RestartSec=10
+
+KillSignal=SIGTERM
+
+StandardOutput=append:/var/log/hermes/worker.log
+StandardError=append:/var/log/hermes/worker.error.log
+SyslogIdentifier=hermes-worker
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+[Unit]
+Description=Hermes Sentinel API
+After=network.target postgresql.service redis.service
+
+[Service]
+Type=exec
+User=hermes
+Group=hermes
+
+# Working directory
+WorkingDirectory=/opt/hermes-sentinel/backend
+
+# Environment
+Environment="PATH=/opt/hermes-sentinel/.venv/bin"
+Environment="PYTHONPATH=/opt/hermes-sentinel/backend/src"
+Environment="DATABASE_URL=postgresql+asyncpg://hermes:hermes@localhost/hermes"
+Environment="REDIS_URL=redis://localhost:6379/0"
+Environment="SECRET_KEY=change-this-in-production"
+
+# Run the application
+ExecStart=/opt/hermes-sentinel/.venv/bin/uvicorn hermes_sentinel.main:app --host 0.0.0.0 --port 8000 --workers 4
+
+# Restart on failure
+Restart=on-failure
+RestartSec=5
+
+# Resource limits
+LimitNOFILE=65535
+LimitNPROC=4096
+
+# Logging
+StandardOutput=append:/var/log/hermes/api.log
+StandardError=append:/var/log/hermes/api.error.log
+SyslogIdentifier=hermes-api
+
+[Install]
+WantedBy=multi-user.target
