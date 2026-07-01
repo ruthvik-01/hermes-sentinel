@@ -53,7 +53,7 @@ class AWSS3Scanner:
         bucket_policy: Optional[Dict[str, Any]] = None,
         acl_permissions: Optional[Dict[str, Any]] = None,
         public_access_block: Optional[Dict[str, Any]] = None
-    ) -> List[CloudSecurityFinding]:
+    ) -> List[StorageExposureFinding]:
         """
         Check S3 bucket for public accessibility issues.
         
@@ -77,6 +77,7 @@ class AWSS3Scanner:
             
             if not all([block_public_acls, block_public_policy, ignore_public_acls, restrict_public_buckets]):
                 finding = StorageExposureFinding(
+                    finding_type="storage_exposure",
                     title="S3 Bucket Public Access Block Not Fully Enabled",
                     description=f"S3 bucket '{bucket_name}' does not have all public access block settings enabled.",
                     severity=SecurityFindingSeverity.HIGH,
