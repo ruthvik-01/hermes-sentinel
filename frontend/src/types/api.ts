@@ -1,0 +1,35 @@
+export type AssessmentStatus = 
+  | 'created'
+  | 'planning'
+  | 'discovering'
+  | 'scanning'
+  | 'analyzing'
+  | 'reporting'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+
+export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low' | 'info'
+
+export type Team =
+  | 'frontend'
+  | 'backend'
+  | 'api'
+  | 'database'
+  | 'cloud'
+  | 'devops'
+  | 'security'
+  | 'management'
+
+export type AssessmentType =
+  | 'asset_discovery'
+  | 'web_security'
+  | 'api_security'
+  | 'authentication_review'
+  | 'cloud_security'
+  | 'infrastructure_review'
+  | 'database_review'
+  | 'devops_review'
+  | 'configuration_review'
+  | 'compliance_review'
+  | 'full_enterprise'
