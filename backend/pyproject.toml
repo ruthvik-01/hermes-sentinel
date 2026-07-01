@@ -1,0 +1,89 @@
+[tool.poetry]
+name = "hermes-sentinel"
+version = "0.1.0"
+description = "AI-Powered Security Assessment & Cloud Architecture Intelligence Platform"
+authors = ["Ruthvik Pitchika <your.email@example.com>"]
+readme = "README.md"
+packages = [{include = "hermes_sentinel", from = "src"}]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+
+# Web Framework
+fastapi = "^0.109.0"
+uvicorn = {extras = ["standard"], version = "^0.27.0"}
+python-multipart = "^0.0.6"
+pydantic = "^2.5.0"
+pydantic-settings = "^2.1.0"
+
+# Database
+sqlalchemy = "^2.0.25"
+asyncpg = "^0.29.0"
+alembic = "^1.13.0"
+
+# Async
+aiohttp = "^3.9.0"
+aiosignal = "^1.3.0"
+
+# Cache & Messaging
+redis = "^5.0.1"
+celery = "^5.3.0"
+
+# Security
+python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+passlib = {extras = ["bcrypt"], version = "^1.7.4"}
+python-dotenv = "^1.0.0"
+
+# AI/LLM
+openai = "^1.6.0"
+anthropic = "^0.8.0"
+tenacity = "^8.2.0"
+
+# Validation
+email-validator = "^2.1.0"
+
+# Utilities
+httpx = "^0.26.0"
+pyyaml = "^6.0.1"
+rich = "^13.7.0"
+structlog = "^24.1.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^7.4.0"
+pytest-asyncio = "^0.23.0"
+pytest-cov = "^4.1.0"
+pytest-mock = "^3.12.0"
+black = "^24.1.0"
+isort = "^5.13.0"
+flake8 = "^7.0.0"
+mypy = "^1.8.0"
+pre-commit = "^3.6.0"
+
+[tool.poetry.group.test.dependencies]
+factory-boy = "^3.3.0"
+faker = "^22.0.0"
+pytest-xdist = "^3.5.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+line-length = 100
+target-version = ['py311']
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
