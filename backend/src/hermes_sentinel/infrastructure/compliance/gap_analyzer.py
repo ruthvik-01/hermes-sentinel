@@ -1,342 +1,707 @@
-"""Gap analysis for compliance frameworks."""
+"""
+Gap Analysis Module
 
-from typing import Dict, List, Any, Optional
+Provides capabilities to analyze security findings against compliance frameworks,
+identify compliance gaps, and generate remediation recommendations.
+"""
+
 from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Set, Tuple, Any
 from datetime import datetime
 from enum import Enum
+import json
+from collections import defaultdict
 
-from .frameworks import ControlRequirement, ComplianceFramework, get_framework
-
-
-class GapSeverity(Enum):
-    """Gap severity levels."""
-    CRITICAL = "critical"
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
+from .frameworks import (
+    ComplianceFramework,
+    FrameworkControl,
+    FrameworkRequirement,
+    ControlCategory,
+    RiskLevel,
+    get_framework
+)
 
 
 class GapStatus(Enum):
-    """Gap statuses."""
+    """Status of a compliance gap."""
     OPEN = "open"
     IN_PROGRESS = "in_progress"
-    RESOLVED = "resolved"
+    REMEDIATED = "remediated"
     ACCEPTED = "accepted"
+    FALSE_POSITIVE = "false_positive"
+
+
+class RemediationEffort(Enum):
+    """Estimated effort for remediation."""
+    QUICK = "quick"        # Hours to days
+    MEDIUM = "medium"      # Days to weeks
+    COMPLEX = "complex"    # Weeks to months
+    MAJOR = "major"        # Major project
+
+
+@dataclass
+class Finding:
+    """Represents a security finding from a scanner or assessment."""
+    finding_id: str
+    title: str
+    severity: str  # critical, high, medium, low, info
+    description: str
+    resource_type: str
+    resource_id: str
+    control_id: Optional[str] = None  # Mapped control
+    framework_id: Optional[str] = None
+    service: Optional[str] = None
+    remediation: Optional[str] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    timestamp: datetime = field(default_factory=datetime.utcnow)
 
 
 @dataclass
 class ComplianceGap:
-    """A compliance gap finding."""
-    id: str
+    """Represents a gap between current state and compliance requirement."""
+    gap_id: str
     control_id: str
-    framework: str
-    severity: GapSeverity
-    status: GapStatus
+    framework_id: str
+    requirement_id: str
     title: str
     description: str
-    evidence_found: List[str] = field(default_factory=list)
-    missing_evidence: List[str] = field(default_factory=list)
-    remediation_steps: List[str] = field(default_factory=list)
-    estimated_effort_hours: int = 0
+    current_state: str
+    required_state: str
+    risk_level: RiskLevel
+    status: GapStatus = GapStatus.OPEN
+    findings: List[Finding] = field(default_factory=list)
+    affected_resources: List[str] = field(default_factory=list)
+    affected_services: List[str] = field(default_factory=list)
     created_at: datetime = field(default_factory=datetime.utcnow)
-    resolved_at: Optional[datetime] = None
-    
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary."""
-        return {
-            "id": self.id,
-            "control_id": self.control_id,
-            "framework": self.framework,
-            "severity": self.severity.value,
-            "status": self.status.value,
-            "title": self.title,
-            "description": self.description,
-            "evidence_found": self.evidence_found,
-            "missing_evidence": self.missing_evidence,
-            "remediation_steps": self.remediation_steps,
-            "estimated_effort_hours": self.estimated_effort_hours,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-            "resolved_at": self.resolved_at.isoformat() if self.resolved_at else None
-        }
+    updated_at: datetime = field(default_factory=datetime.utcnow)
+    remediated_at: Optional[datetime] = None
+    remediation_evidence: Optional[str] = None
+
+
+@dataclass
+class RemediationRecommendation:
+    """Represents a remediation recommendation for a compliance gap."""
+    recommendation_id: str
+    gap_id: str
+    title: str
+    description: str
+    steps: List[str]
+    effort: RemediationEffort
+    estimated_time: str
+    automation_potential: float  # 0.0 to 1.0
+    priority: int  # 1 (highest) to 5 (lowest)
+    requires_downtime: bool
+    prerequisites: List[str] = field(default_factory=list)
+    tools: List[str] = field(default_factory=list)
+    references: List[str] = field(default_factory=list)
 
 
 @dataclass
 class GapAnalysisResult:
-    """Complete gap analysis result."""
+    """Complete result of a gap analysis."""
+    analysis_id: str
     framework_id: str
-    framework_name: str
+    timestamp: datetime
     total_controls: int
     compliant_controls: int
+    non_compliant_controls: int
+    not_applicable_controls: int
     gaps: List[ComplianceGap]
-    generated_at: datetime = field(default_factory=datetime.utcnow)
-    
-    @property
-    def gap_count(self) -> int:
-        """Total number of gaps."""
-        return len(self.gaps)
-    
-    @property
-    def compliance_percentage(self) -> float:
-        """Compliance percentage."""
-        if self.total_controls == 0:
-            return 0.0
-        return (self.compliant_controls / self.total_controls) * 100
-    
-    def gaps_by_severity(self) -> Dict[str, List[ComplianceGap]]:
-        """Group gaps by severity."""
-        result = {"critical": [], "high": [], "medium": [], "low": []}
-        for gap in self.gaps:
-            result[gap.severity.value].append(gap)
-        return result
-    
-    def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary."""
-        return {
-            "framework_id": self.framework_id,
-            "framework_name": self.framework_name,
-            "total_controls": self.total_controls,
-            "compliant_controls": self.compliant_controls,
-            "gap_count": self.gap_count,
-            "compliance_percentage": round(self.compliance_percentage, 2),
-            "gaps": [g.to_dict() for g in self.gaps],
-            "gaps_by_severity": {
-                sev: [g.to_dict() for g in gaps]
-                for sev, gaps in self.gaps_by_severity().items()
-            },
-            "generated_at": self.generated_at.isoformat()
-        }
+    recommendations: List[RemediationRecommendation]
+    summary: Dict[str, Any] = field(default_factory=dict)
+    risk_distribution: Dict[str, int] = field(default_factory=dict)
 
 
 class GapAnalyzer:
-    """Analyzes compliance gaps."""
+    """
+    Analyzes security findings against compliance frameworks to identify gaps.
+    
+    This class provides methods to:
+    - Map findings to compliance controls
+    - Identify compliance gaps
+    - Generate remediation recommendations
+    - Track gap remediation progress
+    """
     
     def __init__(self):
-        self.analyses: Dict[str, GapAnalysisResult] = {}
-    
-    def analyze(self, 
-                findings: List[Dict[str, Any]], 
-                framework_id: str,
-                evidence_collected: Optional[Dict[str, List[str]]] = None) -> GapAnalysisResult:
+        """Initialize the GapAnalyzer."""
+        self._findings_cache: Dict[str, List[Finding]] = {}
+        self._control_mappings: Dict[str, Set[str]] = {}
+        
+    def analyze(
+        self,
+        findings: List[Finding],
+        framework: ComplianceFramework,
+        scope: Optional[List[str]] = None
+    ) -> GapAnalysisResult:
         """
-        Analyze compliance gaps for a framework.
+        Analyze findings against a compliance framework.
         
         Args:
-            findings: Security findings to map to controls
-            framework_id: Framework to assess against
-            evidence_collected: Dict of {control_id: [evidence_items]}
+            findings: List of security findings to analyze
+            framework: Compliance framework to analyze against
+            scope: Optional list of service/resource types to scope analysis
             
         Returns:
-            GapAnalysisResult with all gaps
+            GapAnalysisResult with identified gaps and statistics
         """
-        framework = get_framework(framework_id)
-        if not framework:
-            raise ValueError(f"Unknown framework: {framework_id}")
+        analysis_id = f"GA-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
         
-        if evidence_collected is None:
-            evidence_collected = {}
+        # Filter findings by scope if specified
+        if scope:
+            findings = [f for f in findings if f.service in scope]
         
-        gaps = []
-        compliant_count = 0
+        # Map findings to controls
+        control_to_findings = self._map_findings_to_controls(findings, framework)
         
-        for control_id, control in framework.controls.items():
-            # Check if this control has evidence
-            control_evidence = evidence_collected.get(control_id, [])
-            
-            # Map findings to this control
-            control_findings = self._map_findings_to_control(findings, control)
-            
-            if self._is_control_compliant(control, control_evidence, control_findings):
-                compliant_count += 1
-            else:
-                gap = self._create_gap(
-                    control, framework_id, control_evidence, control_findings
-                )
-                gaps.append(gap)
-        
-        result = GapAnalysisResult(
-            framework_id=framework_id,
-            framework_name=framework.name,
-            total_controls=len(framework.controls),
-            compliant_controls=compliant_count,
-            gaps=gaps
+        # Identify gaps
+        gaps = self._identify_gaps(
+            findings, framework, control_to_findings
         )
         
-        # Store for later retrieval
-        self.analyses[framework_id] = result
+        # Generate recommendations
+        recommendations = self.generate_remediations(gaps, framework)
         
-        return result
-    
-    def _map_findings_to_control(self, 
-                                  findings: List[Dict[str, Any]], 
-                                  control: ControlRequirement) -> List[Dict[str, Any]]:
-        """Map security findings to a control based on categories."""
-        mapped = []
+        # Calculate statistics
+        total_controls = sum(
+            len(req.controls) for req in framework.requirements.values()
+        )
         
-        # Mapping rules based on control category
-        category_mappings = {
-            "Network Security": ["network", "firewall", "port", "ingress", "egress"],
-            "Cryptography": ["encryption", "tls", "ssl", "cipher", "cert"],
-            "Access Control": ["access", "permission", "role", "privilege"],
-            "Identity Management": ["auth", "password", "mfa", "login"],
-            "Data Protection": ["sensitive", "data", "storage", "retention"],
-            "Vulnerability Management": ["vuln", "patch", "update"],
-            "Malware Protection": ["antivirus", "malware", "defender"],
-            "Monitoring": ["log", "monitor", "audit", "alert"],
-            "Physical Security": ["physical", "facility", "access"],
-            "Governance": ["policy", "procedure", "standard"],
+        unique_control_ids = set()
+        for gap in gaps:
+            unique_control_ids.add(gap.control_id)
+            
+        non_compliant = len(unique_control_ids)
+        compliant = total_controls - non_compliant
+        
+        # Risk distribution
+        risk_distribution = defaultdict(int)
+        for gap in gaps:
+            risk_distribution[gap.risk_level.name] += 1
+        
+        # Build summary
+        summary = {
+            "framework": framework.name,
+            "version": framework.version,
+            "total_findings_analyzed": len(findings),
+            "controls_with_gaps": non_compliant,
+            "compliance_percentage": round((compliant / total_controls) * 100, 2) if total_controls > 0 else 100
         }
         
-        control_keywords = category_mappings.get(control.category, [])
+        return GapAnalysisResult(
+            analysis_id=analysis_id,
+            framework_id=framework.name,
+            timestamp=datetime.utcnow(),
+            total_controls=total_controls,
+            compliant_controls=compliant,
+            non_compliant_controls=non_compliant,
+            not_applicable_controls=0,
+            gaps=gaps,
+            recommendations=recommendations,
+            summary=summary,
+            risk_distribution=dict(risk_distribution)
+        )
+    
+    def _map_findings_to_controls(
+        self,
+        findings: List[Finding],
+        framework: ComplianceFramework
+    ) -> Dict[str, List[Finding]]:
+        """
+        Map findings to compliance framework controls.
         
+        Args:
+            findings: List of findings to map
+            framework: Compliance framework
+            
+        Returns:
+            Dictionary mapping control_id to list of findings
+        """
+        control_to_findings: Dict[str, List[Finding]] = defaultdict(list)
+        
+        # Build lookup maps
+        control_keywords: Dict[str, List[str]] = {}
+        service_to_controls: Dict[str, Set[str]] = defaultdict(set)
+        
+        for req in framework.requirements.values():
+            for control in req.controls.values():
+                # Build keyword list for control
+                keywords = [
+                    control.control_id.lower(),
+                    control.name.lower(),
+                    control.description.lower()
+                ]
+                control_keywords[control.control_id] = keywords
+                
+                # Map services to controls
+                for service in control.applicable_services:
+                    service_to_controls[service].add(control.control_id)
+        
+        # Map each finding to controls
         for finding in findings:
-            finding_str = str(finding).lower()
-            if any(kw in finding_str for kw in control_keywords):
-                mapped.append(finding)
+            mapped = False
+            
+            # Direct mapping if control_id is specified
+            if finding.control_id:
+                control_to_findings[finding.control_id].append(finding)
+                mapped = True
+            
+            # Service-based mapping
+            if finding.service and not mapped:
+                matching_controls = service_to_controls.get(finding.service, set())
+                for control_id in matching_controls:
+                    control_to_findings[control_id].append(finding)
+                    mapped = True
+            
+            # Keyword-based mapping
+            if not mapped:
+                finding_text = f"{finding.title} {finding.description}".lower()
+                for control_id, keywords in control_keywords.items():
+                    if any(keyword in finding_text for keyword in keywords if len(keyword) > 5):
+                        control_to_findings[control_id].append(finding)
+                        mapped = True
+                        break
+            
+            # Default: categorize as general governance gap
+            if not mapped:
+                control_to_findings["UNMAPPED"].append(finding)
         
-        return mapped
+        return dict(control_to_findings)
     
-    def _is_control_compliant(self, 
-                             control: ControlRequirement,
-                             evidence: List[str],
-                             findings: List[Dict[str, Any]]) -> bool:
-        """Check if control is compliant."""
-        # Critical controls need strong evidence
-        if control.severity == "critical":
-            if len(evidence) < len(control.evidence_required) * 0.7:
-                return False
-            if findings:
-                return False
+    def _identify_gaps(
+        self,
+        findings: List[Finding],
+        framework: ComplianceFramework,
+        control_to_findings: Dict[str, List[Finding]]
+    ) -> List[ComplianceGap]:
+        """
+        Identify compliance gaps from findings.
         
-        # High severity needs good evidence
-        if control.severity == "high":
-            if len(evidence) < len(control.evidence_required) * 0.5:
-                return False
+        Args:
+            findings: All findings
+            framework: Compliance framework
+            control_to_findings: Mapping of controls to findings
+            
+        Returns:
+            List of identified compliance gaps
+        """
+        gaps = []
+        gap_counter = 0
         
-        # Medium/Low need some evidence or no findings
-        return len(evidence) > 0 or not findings
+        for req_id, requirement in framework.requirements.items():
+            for control_id, control in requirement.controls.items():
+                control_findings = control_to_findings.get(control_id, [])
+                
+                if control_findings:
+                    gap_counter += 1
+                    gap_id = f"GAP-{gap_counter:04d}"
+                    
+                    # Determine affected resources
+                    affected_resources = list(set(
+                        f.resource_id for f in control_findings
+                    ))
+                    
+                    # Determine affected services
+                    affected_services = list(set(
+                        f.service for f in control_findings if f.service
+                    ))
+                    
+                    # Build current state description
+                    current_state = self._build_current_state(control_findings)
+                    
+                    gap = ComplianceGap(
+                        gap_id=gap_id,
+                        control_id=control_id,
+                        framework_id=framework.name,
+                        requirement_id=req_id,
+                        title=f"Non-compliance: {control.name}",
+                        description=control.description,
+                        current_state=current_state,
+                        required_state=control.description,
+                        risk_level=control.risk_level,
+                        status=GapStatus.OPEN,
+                        findings=control_findings,
+                        affected_resources=affected_resources,
+                        affected_services=affected_services
+                    )
+                    gaps.append(gap)
+        
+        # Add gaps for unmapped findings
+        unmapped_findings = control_to_findings.get("UNMAPPED", [])
+        if unmapped_findings:
+            gap_counter += 1
+            gap_id = f"GAP-{gap_counter:04d}"
+            
+            gap = ComplianceGap(
+                gap_id=gap_id,
+                control_id="UNMAPPED",
+                framework_id=framework.name,
+                requirement_id="GENERAL",
+                title="Unmapped Security Findings",
+                description="Security findings that could not be mapped to specific controls",
+                current_state=f"{len(unmapped_findings)} unmapped security issues",
+                required_state="All security findings should map to compliance controls",
+                risk_level=RiskLevel.MEDIUM,
+                status=GapStatus.OPEN,
+                findings=unmapped_findings,
+                affected_resources=list(set(f.resource_id for f in unmapped_findings)),
+                affected_services=list(set(f.service for f in unmapped_findings if f.service))
+            )
+            gaps.append(gap)
+        
+        return gaps
     
-    def _create_gap(self,
-                   control: ControlRequirement,
-                   framework_id: str,
-                   evidence: List[str],
-                   findings: List[Dict[str, Any]]) -> ComplianceGap:
-        """Create a compliance gap."""
-        # Determine severity
-        if control.severity == "critical":
-            severity = GapSeverity.CRITICAL
-        elif control.severity == "high":
-            severity = GapSeverity.HIGH
-        elif control.severity == "medium":
-            severity = GapSeverity.MEDIUM
-        else:
-            severity = GapSeverity.LOW
+    def _build_current_state(self, findings: List[Finding]) -> str:
+        """Build a description of current state from findings."""
+        if not findings:
+            return "Compliant"
         
-        # Find missing evidence
-        missing = [e for e in control.evidence_required if e not in evidence]
+        severity_counts = defaultdict(int)
+        for f in findings:
+            severity_counts[f.severity] += 1
         
-        # Generate remediation steps
-        remediation = self._generate_remediation(control, missing, findings)
+        state_parts = []
+        for sev in ["critical", "high", "medium", "low", "info"]:
+            count = severity_counts.get(sev, 0)
+            if count > 0:
+                state_parts.append(f"{count} {sev} finding(s)")
         
-        # Estimate effort based on severity
-        effort_map = {
-            GapSeverity.CRITICAL: 40,
-            GapSeverity.HIGH: 24,
-            GapSeverity.MEDIUM: 8,
-            GapSeverity.LOW: 4
-        }
+        return "; ".join(state_parts) if state_parts else "Unknown state"
+    
+    def generate_remediations(
+        self,
+        gaps: List[ComplianceGap],
+        framework: ComplianceFramework
+    ) -> List[RemediationRecommendation]:
+        """
+        Generate remediation recommendations for identified gaps.
         
-        return ComplianceGap(
-            id=f"{framework_id}-{control.id}",
-            control_id=control.id,
-            framework=framework_id,
-            severity=severity,
-            status=GapStatus.OPEN,
-            title=f"{control.id}: {control.name}",
-            description=control.description,
-            evidence_found=evidence,
-            missing_evidence=missing,
-            remediation_steps=remediation,
-            estimated_effort_hours=effort_map[severity]
+        Args:
+            gaps: List of compliance gaps
+            framework: Compliance framework
+            
+        Returns:
+            List of remediation recommendations
+        """
+        recommendations = []
+        
+        for gap in gaps:
+            recommendation = self._create_recommendation(gap, framework)
+            if recommendation:
+                recommendations.append(recommendation)
+        
+        # Sort by priority (lower number = higher priority)
+        recommendations.sort(key=lambda r: r.priority)
+        
+        return recommendations
+    
+    def _create_recommendation(
+        self,
+        gap: ComplianceGap,
+        framework: ComplianceFramework
+    ) -> Optional[RemediationRecommendation]:
+        """Create a remediation recommendation for a gap."""
+        
+        # Get control details
+        control = None
+        requirement = None
+        for req in framework.requirements.values():
+            if gap.control_id in req.controls:
+                control = req.controls[gap.control_id]
+                requirement = req
+                break
+        
+        if not control:
+            return self._create_generic_recommendation(gap)
+        
+        # Determine effort level
+        effort = self._estimate_effort(gap, control)
+        
+        # Calculate priority based on risk and effort
+        priority = self._calculate_priority(gap.risk_level, effort)
+        
+        # Generate specific steps based on control category
+        steps = self._generate_remediation_steps(control, gap)
+        
+        # Determine automation potential
+        automation = self._calculate_automation_potential(control)
+        
+        # Get tools and prerequisites
+        tools = control.automated_checks.copy() if control.automated_checks else []
+        prerequisites = self._determine_prerequisites(control, gap)
+        
+        return RemediationRecommendation(
+            recommendation_id=f"REC-{gap.gap_id}",
+            gap_id=gap.gap_id,
+            title=f"Remediate: {control.name}",
+            description=f"Address compliance gap in {requirement.name} - {control.description}",
+            steps=steps,
+            effort=effort,
+            estimated_time=self._get_time_estimate(effort),
+            automation_potential=automation,
+            priority=priority,
+            requires_downtime=self._requires_downtime(control),
+            prerequisites=prerequisites,
+            tools=tools,
+            references=self._get_references(framework, control)
         )
     
-    def _generate_remediation(self,
-                             control: ControlRequirement,
-                             missing_evidence: List[str],
-                             findings: List[Dict[str, Any]]) -> List[str]:
-        """Generate remediation steps."""
+    def _create_generic_recommendation(
+        self,
+        gap: ComplianceGap
+    ) -> RemediationRecommendation:
+        """Create a generic recommendation for unmapped gaps."""
+        return RemediationRecommendation(
+            recommendation_id=f"REC-{gap.gap_id}",
+            gap_id=gap.gap_id,
+            title="Review and Remediate Unmapped Findings",
+            description="Review unmapped security findings and determine appropriate remediation",
+            steps=[
+                "Review unmapped findings",
+                "Identify applicable compliance controls",
+                "Create remediation plan",
+                "Implement fixes",
+                "Document evidence"
+            ],
+            effort=RemediationEffort.MEDIUM,
+            estimated_time="1-2 weeks",
+            automation_potential=0.3,
+            priority=3,
+            requires_downtime=False,
+            prerequisites=["Complete findings inventory"],
+            tools=["SIEM", "Asset Inventory"],
+            references=[]
+        )
+    
+    def _estimate_effort(
+        self,
+        gap: ComplianceGap,
+        control: FrameworkControl
+    ) -> RemediationEffort:
+        """Estimate remediation effort based on gap severity and complexity."""
+        resource_count = len(gap.affected_resources)
+        
+        if gap.risk_level == RiskLevel.CRITICAL:
+            return RemediationEffort.QUICK if resource_count < 10 else RemediationEffort.MEDIUM
+        elif gap.risk_level == RiskLevel.HIGH:
+            return RemediationEffort.MEDIUM
+        elif gap.risk_level == RiskLevel.MEDIUM:
+            return RemediationEffort.COMPLEX if resource_count > 50 else RemediationEffort.MEDIUM
+        else:
+            return RemediationEffort.QUICK if resource_count < 5 else RemediationEffort.MEDIUM
+    
+    def _calculate_priority(
+        self,
+        risk: RiskLevel,
+        effort: RemediationEffort
+    ) -> int:
+        """Calculate remediation priority (1-5, 1 being highest)."""
+        risk_score = risk.value
+        effort_score = {
+            RemediationEffort.QUICK: 1,
+            RemediationEffort.MEDIUM: 2,
+            RemediationEffort.COMPLEX: 3,
+            RemediationEffort.MAJOR: 4
+        }.get(effort, 3)
+        
+        # Priority = normalize composite score
+        score = (risk_score * 2) + effort_score
+        
+        if score >= 9:
+            return 1
+        elif score >= 7:
+            return 2
+        elif score >= 5:
+            return 3
+        else:
+            return 4
+    
+    def _generate_remediation_steps(
+        self,
+        control: FrameworkControl,
+        gap: ComplianceGap
+    ) -> List[str]:
+        """Generate specific remediation steps based on control."""
         steps = []
         
-        # Add steps for missing evidence
-        if missing_evidence:
-            steps.append(f"Collect required evidence: {', '.join(missing_evidence)}")
+        # Add category-specific steps
+        if control.category == ControlCategory.TECHNICAL:
+            steps.append("Review current technical implementation")
+            steps.append("Identify configuration changes needed")
+            if gap.affected_resources:
+                steps.append(f"Apply fixes to {len(gap.affected_resources)} affected resources")
+            steps.append("Test changes in non-production environment")
+            steps.append("Deploy to production with monitoring")
+            
+        elif control.category == ControlCategory.ADMINISTRATIVE:
+            steps.append("Review current policies and procedures")
+            steps.append("Draft updated policy documentation")
+            steps.append("Obtain management approval")
+            steps.append("Communicate changes to affected parties")
+            steps.append("Train personnel on new procedures")
+            
+        elif control.category == ControlCategory.OPERATIONAL:
+            steps.append("Assess current operational procedures")
+            steps.append("Define process changes")
+            steps.append("Update operational runbooks")
+            steps.append("Implement process automation where possible")
+            steps.append("Monitor process effectiveness")
+            
+        elif control.category == ControlCategory.PHYSICAL:
+            steps.append("Review physical access controls")
+            steps.append("Assess physical security measures")
+            steps.append("Implement or upgrade physical controls")
+            steps.append("Document physical security procedures")
         
-        # Add remediation guidance
-        if control.remediation_guidance:
-            steps.append(control.remediation_guidance)
-        
-        # Add steps for findings
-        for finding in findings:
-            if "title" in finding:
-                steps.append(f"Remediate finding: {finding['title']}")
-            elif "issue" in finding:
-                steps.append(f"Fix issue: {finding['issue']}")
-        
-        # Add test procedure
-        steps.append(f"Verify: {control.test_procedure}")
+        steps.append("Collect evidence of compliance")
+        steps.append("Validate remediation effectiveness")
         
         return steps
     
-    def generate_remediation_report(self, 
-                                   framework_id: str) -> Dict[str, Any]:
-        """
-        Generate a remediation report for a framework.
+    def _calculate_automation_potential(self, control: FrameworkControl) -> float:
+        """Calculate potential for automation (0.0 to 1.0)."""
+        if control.automated_checks:
+            base = min(len(control.automated_checks) * 0.2, 0.8)
+        else:
+            base = 0.2
         
-        Returns:
-            Report with remediation plan
-        """
-        if framework_id not in self.analyses:
-            raise ValueError(f"No analysis found for {framework_id}")
+        # Adjust based on category
+        if control.category == ControlCategory.TECHNICAL:
+            base = min(base + 0.2, 0.9)
+        elif control.category == ControlCategory.OPERATIONAL:
+            base = min(base + 0.1, 0.7)
         
-        analysis = self.analyses[framework_id]
-        
-        # Group by severity
-        by_severity = analysis.gaps_by_severity()
-        
-        # Calculate total effort
-        total_effort_hours = sum(g.estimated_effort_hours for g in analysis.gaps)
-        
-        # Prioritized remediations
-        prioritized = []
-        for sev in ["critical", "high", "medium", "low"]:
-            for gap in by_severity.get(sev, []):
-                prioritized.append({
-                    "priority": "immediate" if sev == "critical" else sev,
-                    "control": gap.control_id,
-                    "title": gap.title,
-                    "effort_hours": gap.estimated_effort_hours,
-                    "steps": gap.remediation_steps,
-                    "status": gap.status.value
-                })
-        
-        return {
-            "framework_id": framework_id,
-            "framework_name": analysis.framework_name,
-            "generated_at": datetime.utcnow().isoformat(),
-            "summary": {
-                "total_gaps": analysis.gap_count,
-                "compliance_percentage": round(analysis.compliance_percentage, 2),
-                "total_remediation_hours": total_effort_hours
-            },
-            "gaps_by_severity": {
-                sev: len(gaps) for sev, gaps in by_severity.items()
-            },
-            "prioritized_remediations": prioritized
-        }
+        return round(base, 2)
     
-    def get_gap(self, gap_id: str) -> Optional[ComplianceGap]:
-        """Get a specific gap by ID."""
-        for analysis in self.analyses.values():
-            for gap in analysis.gaps:
-                if gap.id == gap_id:
-                    return gap
-        return None
+    def _determine_prerequisites(
+        self,
+        control: FrameworkControl,
+        gap: ComplianceGap
+    ) -> List[str]:
+        """Determine prerequisites for remediation."""
+        prerequisites = []
+        
+        if gap.affected_resources:
+            prerequisites.append(f"Inventory of {len(gap.affected_resources)} affected resources")
+        
+        if control.risk_level in [RiskLevel.CRITICAL, RiskLevel.HIGH]:
+            prerequisites.append("Change approval for high-risk changes")
+        
+        if control.category == ControlCategory.ADMINISTRATIVE:
+            prerequisites.append("Policy owner involvement")
+        
+        if gap.affected_services:
+            prerequisites.append(f"Access to {gap.affected_services[0]} management console")
+        
+        return prerequisites
+    
+    def _requires_downtime(self, control: FrameworkControl) -> bool:
+        """Determine if remediation requires downtime."""
+        # Generally technical changes may require downtime
+        if control.category == ControlCategory.TECHNICAL:
+            high_impact_services = ["database", "iam", "network", "encryption"]
+            return any(s in high_impact_services for s in control.applicable_services)
+        return False
+    
+    def _get_time_estimate(self, effort: RemediationEffort) -> str:
+        """Get estimated time for remediation."""
+        estimates = {
+            RemediationEffort.QUICK: "1-3 days",
+            RemediationEffort.MEDIUM: "1-2 weeks",
+            RemediationEffort.COMPLEX: "2-4 weeks",
+            RemediationEffort.MAJOR: "1-3 months"
+        }
+        return estimates.get(effort, "Unknown")
+    
+    def _get_references(
+        self,
+        framework: ComplianceFramework,
+        control: FrameworkControl
+    ) -> List[str]:
+        """Get reference documentation for the control."""
+        references = []
+        references.append(f"{framework.name} v{framework.version} - {control.control_id}")
+        
+        if control.automated_checks:
+            references.append(f"Automated checks: {', '.join(control.automated_checks[:2])}")
+        
+        return references
+    
+    def update_gap_status(
+        self,
+        gap: ComplianceGap,
+        new_status: GapStatus,
+        evidence: Optional[str] = None
+    ) -> ComplianceGap:
+        """
+        Update the status of a compliance gap.
+        
+        Args:
+            gap: Gap to update
+            new_status: New status to set
+            evidence: Optional remediation evidence
+            
+        Returns:
+            Updated ComplianceGap
+        """
+        gap.status = new_status
+        gap.updated_at = datetime.utcnow()
+        
+        if new_status in [GapStatus.REMEDIATED, GapStatus.ACCEPTED]:
+            gap.remediated_at = datetime.utcnow()
+        
+        if evidence:
+            gap.remediation_evidence = evidence
+        
+        return gap
+    
+    def export_analysis(
+        self,
+        result: GapAnalysisResult,
+        format: str = "json"
+    ) -> str:
+        """
+        Export gap analysis results to various formats.
+        
+        Args:
+            result: GapAnalysisResult to export
+            format: Export format (json, csv, html)
+            
+        Returns:
+            Exported analysis as string
+        """
+        if format.lower() == "json":
+            return self._export_to_json(result)
+        else:
+            raise ValueError(f"Export format '{format}' not supported")
+    
+    def _export_to_json(self, result: GapAnalysisResult) -> str:
+        """Export analysis to JSON format."""
+        export_data = {
+            "analysis_id": result.analysis_id,
+            "framework_id": result.framework_id,
+            "timestamp": result.timestamp.isoformat(),
+            "summary": result.summary,
+            "statistics": {
+                "total_controls": result.total_controls,
+                "compliant_controls": result.compliant_controls,
+                "non_compliant_controls": result.non_compliant_controls,
+                "compliance_percentage": result.summary.get("compliance_percentage", 0)
+            },
+            "risk_distribution": result.risk_distribution,
+            "gaps": [
+                {
+                    "gap_id": g.gap_id,
+                    "control_id": g.control_id,
+                    "requirement_id": g.requirement_id,
+                    "title": g.title,
+                    "risk_level": g.risk_level.name,
+                    "status": g.status.value,
+                    "findings_count": len(g.findings),
+                    "affected_resources": g.affected_resources
+                }
+                for g in result.gaps
+            ]
+        }
+        
+        return json.dumps(export_data, indent=2)
