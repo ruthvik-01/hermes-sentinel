@@ -1,4 +1,7 @@
-"""Compliance infrastructure module."""
+"""Compliance infrastructure module.
+
+Simplified version - core framework definitions only.
+"""
 
 from .frameworks import (
     FrameworkLibrary,
@@ -9,17 +12,6 @@ from .frameworks import (
     get_hipaa_framework,
     get_nist_800_53_framework,
 )
-from .gap_analyzer import (
-    GapAnalyzer,
-    GapAnalysisResult,
-    FindingToControlMapper,
-)
-from .scoring import (
-    ComplianceScorer,
-    MaturityScorer,
-    ScoringResult,
-    ComplianceMetrics,
-)
 
 __all__ = [
     "FrameworkLibrary",
@@ -29,11 +21,4 @@ __all__ = [
     "get_gdpr_framework",
     "get_hipaa_framework",
     "get_nist_800_53_framework",
-    "GapAnalyzer",
-    "GapAnalysisResult",
-    "FindingToControlMapper",
-    "ComplianceScorer",
-    "MaturityScorer",
-    "ScoringResult",
-    "ComplianceMetrics",
 ]

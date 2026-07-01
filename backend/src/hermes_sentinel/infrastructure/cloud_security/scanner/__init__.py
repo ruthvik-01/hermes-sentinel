@@ -1,11 +1,13 @@
-"""Cloud security scanners for AWS, Azure, and GCP."""
+"""Cloud security scanners for AWS."""
 
-from .aws_scanner import AWSSecurityScanner
-from .azure_scanner import AzureSecurityScanner
-from .gcp_scanner import GCPSecurityScanner
+from hermes_sentinel.infrastructure.cloud_security.scanner.aws_scanner import (
+    AWSS3Scanner,
+    AWSIAMScanner,
+    AWSSecurityGroupScanner,
+)
 
 __all__ = [
-    'AWSSecurityScanner',
-    'AzureSecurityScanner',
-    'GCPSecurityScanner',
+    'AWSS3Scanner',
+    'AWSIAMScanner',
+    'AWSSecurityGroupScanner',
 ]

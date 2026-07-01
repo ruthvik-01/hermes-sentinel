@@ -16,8 +16,7 @@ from .frameworks import (
     ComplianceFramework,
     FrameworkControl,
     FrameworkRequirement,
-    ControlCategory,
-    RiskLevel,
+    FrameworkCategory,
     get_framework
 )
 
